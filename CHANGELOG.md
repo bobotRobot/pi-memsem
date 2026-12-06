@@ -2,6 +2,15 @@
 
 Pi reads this file to show what changed after a package update. Keep version headings in the form `## [x.y.z]`.
 
+## [0.4.0]
+
+The passive writer ships with the package, so installing it is enough to get findings.
+
+- **`extensions/engram-writer.ts` is now part of the package.** It used to be a single file on one machine in `~/.pi/agent/extensions/`, which Pi loads automatically — so every other host installed only the search half and reported `findings: 0`. The consequence was not cosmetic: without findings the session link falls back to "the session's newest observations" instead of "the observations of the session whose prompt matched", which is where the measured found@5 gains came from.
+- The writer keeps its behaviour and defaults unchanged: mode `off` / `dry` / `on` in `~/.engram/capture-spool/mode`, `dry` when the file is absent, and an optional project allow-list in `~/.engram/capture-spool/projects` where a missing file means every project.
+- Fixed a `JSON.parse` in the `engram-writer` command that could throw on a malformed line in the spool; it now reports the bad line instead of failing the command.
+- README says to keep exactly one copy of the writer: two copies write every finding twice.
+
 ## [0.3.0]
 
 - **`memory_search` is scoped to the current directory's project.** `all_projects: true` widens it to the whole store. Scoping measured +14 cases at position ≤ 5 and no losses across 176 cases in five sets on the frozen snapshot; unscoped, the largest project (2 000 rows) answered three sampled questions from a smaller project with foreign rows in 1, 2 and 5 of 5 results.

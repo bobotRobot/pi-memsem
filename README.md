@@ -31,8 +31,8 @@ The one thing keywords cannot do is find a finding that *paraphrases* the questi
 | `memory_list_projects`, `memory_current_project`, `memory_stats` | what is in the store |
 | `memory_compare`, `memory_judge`, `memory_judge_many`, `memory_review` | conflict and review queues |
 
-That is the set `gentle-engram` registered, minus the doctor and the passive writer, which
-need state this package does not maintain. Each one is a row in `src/tools.ts`: one
+That is the set `gentle-engram` registered, minus the doctor, which needs state this
+package does not maintain. Each one is a row in `src/tools.ts`: one
 endpoint, the arguments that belong in its body, and the arguments that belong in its
 query string.
 
@@ -91,7 +91,7 @@ Rejected after measurement, so you do not have to try it:
 |---|---|---|
 | **Engram** (`engram` 3.7+) | the store, the daemon, and the schema | no store: search says so and returns nothing |
 | a running daemon, `engram serve` | prompt capture and every write tool | search still works; writes report that the daemon is down |
-| something that records findings (`type = 'passive'`), e.g. the `engram-writer` extension | the link's "findings first" ordering | the link falls back to the session's newest observations |
+| **this package's** `engram-writer` extension | writing findings (`type = 'passive'`) at the end of a run | the link falls back to the session's newest observations |
 | **this package** | the tools | — |
 
 **Search** reads the store directly and opens it read-only. **Writes and prompt capture**
@@ -109,10 +109,30 @@ systems in every prompt, and `mem_search` on its own answers nothing on most rea
 questions (77 of 85 in a production store).
 
 Pi ships Node ≥ 22.5, which is where `node:sqlite` and TypeScript type stripping come from.
-
 The store is opened **read-only** for search. Writes go over HTTP to the daemon, never
-to the file. The package itself writes only its own cache:
+to the file.
 
+The package ships two extensions, and the second one is the reason to install it from
+here rather than copying a file around: `memsem.ts` gives the tools, and
+`engram-writer.ts` writes what happened in the run as a `type = 'passive'` finding, so
+the next `link` search has findings to offer. Without the writer the memory still
+answers, but only from keywords.
+
+The writer starts in **`dry`**: it appends the block it would send to a spool file and
+transmits nothing. Turn it on per machine:
+
+```bash
+mkdir -p ~/.engram/capture-spool && echo on > ~/.engram/capture-spool/mode
+```
+
+Modes are `off`, `dry` (default) and `on`. `~/.engram/capture-spool/projects` is an
+optional allow-list, one project per line; with no file, every project is written.
+Its spool, log and mode file live in the same directory.
+
+Do not keep a second copy of the writer in `~/.pi/agent/extensions/` — two copies write
+every finding twice.
+
+The package itself writes only its own cache:
 ```
 ~/.pi/agent/cache/memsem/prompts.db      FTS index of stored prompts (rebuilt automatically)
 ~/.pi/agent/cache/memsem/search-log.jsonl one line per search: query, results, timing
