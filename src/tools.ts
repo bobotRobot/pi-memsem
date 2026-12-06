@@ -87,7 +87,14 @@ export const TOOLS: Record<string, ToolSpec> = {
 		projectQuery: true,
 	},
 	memory_list_projects: { path: "/projects", method: "GET", query: { org: "org" } },
-	memory_current_project: { path: "/project/current", method: "GET", projectQuery: true },
+	// `cwd` must travel: without it the daemon answers about its own directory
+	// (`c:\windows\system32`), which is never the project the caller is in.
+	memory_current_project: {
+		path: "/project/current",
+		method: "GET",
+		query: { cwd: "cwd" },
+		projectQuery: true,
+	},
 	memory_stats: { path: "/stats", method: "GET", projectQuery: true },
 
 	memory_save_prompt: {
@@ -218,9 +225,12 @@ export function formatReply(name: string, reply: ApiReply): { text: string; isEr
 	}
 	const result = reply.result;
 	if (typeof result === "string" && result.trim()) return { text: result, isError: false };
-	if (typeof reply.id === "number" || typeof reply.id === "string") {
-		const status = typeof reply.status === "string" ? ` (${reply.status})` : "";
-		return { text: `${name}: #${String(reply.id)}${status}`, isError: false };
+	// An acknowledgement is `{id, status}`; anything with a title or a body is a payload
+	// and collapsing it to "#id" throws away the only reason the caller asked.
+	const status = typeof reply.status === "string" ? reply.status : null;
+	const hasPayload = typeof reply.title === "string" || typeof reply.content === "string";
+	if (status && !hasPayload && (typeof reply.id === "number" || typeof reply.id === "string")) {
+		return { text: `${name}: #${String(reply.id)} (${status})`, isError: false };
 	}
 	return { text: `${name}:\n${JSON.stringify(reply, null, 2).slice(0, 4000)}`, isError: false };
 }
