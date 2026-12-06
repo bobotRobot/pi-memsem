@@ -150,7 +150,18 @@ export default function (pi: ExtensionAPI) {
 			const scope = params.all_projects
 				? undefined
 				: params.project ?? projectFor(runtime?.cwd ?? process.cwd());
-			const result = search(conn.store, conn.sidecar, params.query, limit, mode, scope);
+			let result = search(conn.store, conn.sidecar, params.query, limit, mode, scope);
+			// A project with no memories of its own is not an empty store. Widening here
+			// costs nothing when the scope had rows, and without it a fresh directory looks
+			// like memory that does not exist.
+			let widened = false;
+			if (result.results.length === 0 && scope && !params.project) {
+				const wider = search(conn.store, conn.sidecar, params.query, limit, mode, undefined);
+				if (wider.results.length > 0) {
+					result = wider;
+					widened = true;
+				}
+			}
 			logSearch(paths.cache, {
 				query: params.query,
 				mode,
@@ -161,19 +172,26 @@ export default function (pi: ExtensionAPI) {
 			});
 
 			if (result.results.length === 0) {
+				const note = widened
+					? `nothing in project \`${scope}\`; these are from other projects`
+					: result.note;
 				return {
-					content: [{ type: "text" as const, text: result.note ?? "nothing found" }],
-					details: { results: [] },
+					content: [{ type: "text" as const, text: note ?? "nothing found" }],
+					details: { results: [], widened },
 				};
 			}
 			const lines = result.results.map((r) => {
 				const where = [r.project, r.type].filter(Boolean).join("/");
 				return `#${r.id} [${r.via}] ${where ? `[${where}]` : ""} ${r.title}\n   ${r.snippet}`;
 			});
-			const head = result.note ? `${result.note}\n\n` : "";
+			const head = widened
+				? `nothing in project \`${scope}\`; these are from other projects\n\n`
+				: result.note
+					? `${result.note}\n\n`
+					: "";
 			return {
 				content: [{ type: "text" as const, text: head + lines.join("\n\n") }],
-				details: { results: result.results, keywordMatch: result.keywordMatch },
+				details: { results: result.results, keywordMatch: result.keywordMatch, widened },
 			};
 		},
 	});
