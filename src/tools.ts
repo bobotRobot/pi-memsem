@@ -106,7 +106,10 @@ export const TOOLS: Record<string, ToolSpec> = {
 	memory_session_summary: {
 		path: "/observations",
 		method: "POST",
-		body: ["content", "project"],
+		// The daemon rejects POST /observations without a title ("observation title is
+		// required"), and the schema never asked for one, so every call failed.
+		body: ["title", "content", "project", "type"],
+		defaults: { title: "Session summary", type: "session_summary" },
 		session: true,
 	},
 	memory_suggest_topic: {

@@ -27,6 +27,7 @@ import {
 	openSidecarFor,
 	resolvePaths,
 } from "../src/core.ts";
+import { TOOLS, buildRequest } from "../src/tools.ts";
 
 const OBS = [
 	// id, session, type, title, content, project
@@ -191,4 +192,19 @@ test("stats counts observations, findings and prompts", () => {
 		assert.equal(s.prompts, 2);
 		assert.equal(s.promptsIndexed, 2);
 	});
+});
+
+test("memory_session_summary sends the title the daemon demands", () => {
+	const request = buildRequest(
+		TOOLS.memory_session_summary,
+		{ content: "what was done" },
+		{ project: "p1", sessionId: "s1" },
+	);
+	const body = request.body as Record<string, unknown>;
+	// POST /observations answers "observation title is required" without one, so every
+	// call failed until the spec supplied a default.
+	assert.equal(body.title, "Session summary");
+	assert.equal(body.type, "session_summary");
+	assert.equal(body.content, "what was done");
+	assert.equal(body.session_id, "s1");
 });

@@ -2,6 +2,10 @@
 
 Pi reads this file to show what changed after a package update. Keep version headings in the form `## [x.y.z]`.
 
+## [0.4.1]
+
+- **`memory_session_summary` works.** Its spec posted to `/observations` without a `title`, and the daemon answers `observation title is required`, so every call failed with that error. The spec now sends a default title `Session summary` and `type: session_summary`. Found in a real keeper session log, not in a test — the tool had never once succeeded.
+
 ## [0.4.0]
 
 The passive writer ships with the package, so installing it is enough to get findings.
