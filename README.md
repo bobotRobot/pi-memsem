@@ -1,6 +1,8 @@
 # pi-memsem
 
-Memory search for [Pi](https://pi.dev) over a local [Engram](https://github.com/Gentleman-Programming/engram) store: keyword ranking, plus the findings of the session whose prompt matches your question.
+Memory for [Pi](https://pi.dev) over a local [Engram](https://github.com/Gentleman-Programming/engram)
+store: keyword ranking, the findings of the session whose prompt matches your question,
+and the write tools that used to be `gentle-engram`.
 
 No embedding model, no Python. Search is `node:sqlite` and `FTS5`; writes and prompt
 capture go through the Engram daemon, which also replaces `gentle-engram`.

@@ -2,6 +2,11 @@
 
 Pi reads this file to show what changed after a package update. Keep version headings in the form `## [x.y.z]`.
 
+## [0.2.1]
+
+- `memory_current_project` sends the caller's `cwd`. Without it the daemon answers about its own directory (`c:\windows\system32`), which is never the project being asked about.
+- `memory_get` returns the observation instead of a bare `#id`. Any reply carrying a title or a body used to be collapsed into the id of the row, throwing away the only reason to call it.
+
 ## [0.2.0]
 
 Replaces `gentle-engram`: the memory is now written as well as read.
