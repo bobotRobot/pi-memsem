@@ -159,6 +159,8 @@ export interface BuildContext {
 	project: string | null;
 	/** Engram session id registered for this Pi session. */
 	sessionId: string | null;
+	/** The directory this call is made from. Only sent when a spec asks for it. */
+	cwd?: string;
 }
 
 export interface BuiltRequest {
@@ -192,6 +194,11 @@ export function buildRequest(
 	for (const [argument, key] of Object.entries(spec.query ?? {})) {
 		const value = args[argument];
 		if (present(value)) query[key] = value as string | number | boolean;
+	}
+	// A spec that asks for `cwd` means it from the caller: the daemon otherwise answers
+	// about its own working directory, which is never the project being asked about.
+	if (Object.values(spec.query ?? {}).includes("cwd") && !present(query.cwd) && ctx.cwd) {
+		query.cwd = ctx.cwd;
 	}
 	if (spec.projectQuery && !present(args.project) && ctx.project) {
 		query.project = ctx.project;

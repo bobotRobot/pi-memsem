@@ -215,10 +215,10 @@ export default function (pi: ExtensionAPI) {
 								isError: true,
 							};
 						}
-						built = buildRequest(spec, params, ctx);
+						built = buildRequest(spec, params, { ...ctx, cwd: run.cwd });
 					} else {
 						const project = await daemon.projectFor(run.cwd, run.sessionId);
-						built = buildRequest(spec, params, { project, sessionId: null });
+						built = buildRequest(spec, params, { project, sessionId: null, cwd: run.cwd });
 					}
 				} catch (error) {
 					return {
