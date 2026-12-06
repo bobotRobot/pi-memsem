@@ -1,0 +1,31 @@
+# Changelog
+
+Pi reads this file to show what changed after a package update. Keep version headings in the form `## [x.y.z]`.
+
+## [0.2.0]
+
+Replaces `gentle-engram`: the memory is now written as well as read.
+
+- **Prompt capture.** The `input` hook stores each user prompt against the Engram session of the running Pi session, so `link` has prompts to match. `<private>…</private>` blocks are redacted before storage and the text is truncated at 2 000 characters, the same policy as `gentle-engram`; a repeated turn is not stored twice.
+- **Session registration.** The session is registered on demand with `POST /sessions`, carrying the working directory — without it the daemon records its own cwd and a session row becomes impossible to attribute.
+- **Eighteen write and housekeeping tools**: `memory_save`, `memory_update`, `memory_get`, `memory_delete`, `memory_pin`, `memory_unpin`, `memory_consolidate`, `memory_search_prompts`, `memory_context`, `memory_timeline`, `memory_session_summary`, `memory_save_prompt`, `memory_suggest_topic`, `memory_list_projects`, `memory_current_project`, `memory_compare`, `memory_judge`, `memory_judge_many`, `memory_review`, `memory_session_start`, `memory_session_end`. Each is one row in `src/tools.ts`.
+- **The memory protocol** is injected into the system prompt (`src/protocol.ts`): search before re-investigating, read before updating, one topic rather than one event, never write secrets.
+- `memory_save` sends `type: "manual"` and `scope: "project"` when they are omitted, because an empty type hides the row from type filters.
+- `memory_stats` reports whether the daemon answers.
+
+### Why writes go through the daemon and not the file
+
+Engram's session id is what ties a prompt to the findings written in that turn. Only the daemon mints it: a direct `INSERT` lands with `sync_id` and `normalized_hash` empty and no session a prompt can be matched against. Engram's own MCP server does write, but under its own `manual-save-*` session, so what it saves is invisible to `link` — measured, not assumed.
+
+Search still reads the store directly and read-only. A missing daemon costs the write tools and prompt capture, not search.
+
+## [0.1.0]
+
+First release.
+
+- `memory_search` over a local Engram store: bm25 on content words, with Unicode word matching and a Russian/English stopword list.
+- `link` mode: the findings of sessions whose stored prompt matches the question, inserted after the first three keyword rows.
+- `memory_stats`: observations, passive findings, stored prompts, indexed prompts.
+- Prompt index in `~/.pi/agent/cache/memsem/prompts.db`, extended incrementally on each search.
+- Local search log, one line per query. No network access.
+- Read-only access to the store; every Engram table access degrades to an empty result instead of throwing.

@@ -1,0 +1,42 @@
+{
+  "name": "pi-memsem",
+  "version": "0.2.0",
+  "description": "Memory for Pi over a local Engram store: keyword and session-link search, plus the write tools that were gentle-engram",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "memory",
+    "engram",
+    "search",
+    "sqlite",
+    "fts5"
+  ],
+  "pi": {
+    "extensions": [
+      "./extensions/memsem.ts"
+    ]
+  },
+  "files": [
+    "extensions",
+    "src",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bobotRobot/pi-memsem.git"
+  },
+  "homepage": "https://github.com/bobotRobot/pi-memsem#readme",
+  "bugs": {
+    "url": "https://github.com/bobotRobot/pi-memsem/issues"
+  }
+}
