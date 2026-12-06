@@ -14,9 +14,9 @@
  */
 
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, mkdirSync, appendFileSync } from "node:fs";
+import { existsSync, mkdirSync, appendFileSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 export const POOL = 50;
 /** bm25 hits that always stay on top; the link fills in behind them. */
@@ -56,6 +56,37 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env): Paths {
 	return { store: join(dataDir, "engram.db"), cache };
 }
 
+/**
+ * The project a directory belongs to, read without the daemon.
+ *
+ * Same rule Engram applies, in the same order: an explicit `.engram/config.json`,
+ * then the basename of the repository root, then the directory's own basename. It is
+ * deliberately shallow — getting it wrong means a search that quietly looks in the
+ * wrong project — so a caller that already asked the daemon should prefer that answer.
+ */
+export function projectFor(cwd: string, env: NodeJS.ProcessEnv = process.env): string | null {
+	const explicit = env.ENGRAM_PROJECT?.trim();
+	if (explicit) return explicit;
+	let current = cwd;
+	for (let depth = 0; depth < 24; depth += 1) {
+		const config = join(current, ".engram", "config.json");
+		if (existsSync(config)) {
+			try {
+				const parsed: unknown = JSON.parse(readFileSync(config, "utf8"));
+				const name = (parsed as { project_name?: unknown })?.project_name;
+				if (typeof name === "string" && name.trim()) return name.trim();
+			} catch {
+				// An unreadable config is not a project name; keep walking up.
+			}
+		}
+		if (existsSync(join(current, ".git"))) return basename(current).toLowerCase() || null;
+		const parent = dirname(current);
+		if (parent === current) break;
+		current = parent;
+	}
+	return basename(cwd).toLowerCase() || null;
+}
+
 export function openStore(path: string): DatabaseSync | null {
 	if (!existsSync(path)) return null;
 	return new DatabaseSync(path, { readOnly: true });
@@ -92,13 +123,15 @@ export function ftsCandidates(db: DatabaseSync, query: string, limit = POOL): nu
 
 function keepProject(db: DatabaseSync, ids: number[], project?: string): number[] {
 	if (!project || ids.length === 0) return ids;
-	const marks = ids.map(() => "?").join(",");
 	try {
+		// The id list travels as one bound JSON parameter: building an IN (?,?,?) from
+		// the ids would be SQL assembled from data, and a pool of 50 makes it long.
 		const rows = db
 			.prepare(
-				`select id from observations where project = ? and id in (${marks})`,
+				"select o.id from observations o join json_each(?) j on o.id = j.value" +
+					" where o.project = ?",
 			)
-			.all(project, ...ids) as { id: number }[];
+			.all(JSON.stringify(ids), project) as { id: number }[];
 		const keep = new Set(rows.map((r) => r.id));
 		return ids.filter((id) => keep.has(id));
 	} catch {
@@ -352,7 +385,15 @@ export function stats(store: DatabaseSync, sidecar: DatabaseSync | null, paths: 
  */
 export function logSearch(
 	cacheDir: string,
-	entry: { query: string; mode: string; limit: number; ids: number[]; ms: number },
+	entry: {
+		query: string;
+		mode: string;
+		limit: number;
+		ids: number[];
+		ms: number;
+		/** Which project the search was scoped to, so the log can be replayed honestly. */
+		project?: string | null;
+	},
 ): void {
 	try {
 		mkdirSync(cacheDir, { recursive: true });
@@ -362,6 +403,7 @@ export function logSearch(
 			query: entry.query,
 			mode: entry.mode,
 			limit: entry.limit,
+			project: entry.project ?? null,
 			ids: entry.ids,
 			ms: Math.round(entry.ms * 10) / 10,
 		});

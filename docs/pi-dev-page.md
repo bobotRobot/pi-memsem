@@ -35,7 +35,7 @@ Three things, and all three matter:
 
 | Tool | Purpose |
 |---|---|
-| `memory_search` | Ranked observations for a question. `query`, `limit` (1–20, default 5), `mode` (`link` or `bm25`), `project`. |
+| `memory_search` | Ranked observations for a question. `query`, `limit` (1–20, default 5), `mode` (`link` or `bm25`), `project`, `all_projects`. Scoped to the current directory's project unless `all_projects` is set. |
 | `memory_get` | One observation in full, by id. |
 | `memory_save` | A new topic: `title`, `content`, `type`, `scope`, `topic_key`, `org`. |
 | `memory_update` | Rewrite an existing topic by `id`, preserving what is still true. |

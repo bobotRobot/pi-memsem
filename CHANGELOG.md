@@ -2,6 +2,13 @@
 
 Pi reads this file to show what changed after a package update. Keep version headings in the form `## [x.y.z]`.
 
+## [0.3.0]
+
+- **`memory_search` is scoped to the current directory's project.** `all_projects: true` widens it to the whole store. Scoping measured +14 cases at position ≤ 5 and no losses across 176 cases in five sets on the frozen snapshot; unscoped, the largest project (2 000 rows) answered three sampled questions from a smaller project with foreign rows in 1, 2 and 5 of 5 results.
+- The project is resolved without the daemon (`projectFor` in `src/core.ts`): an explicit `.engram/config.json`, then the repository root's basename, then the directory's own. Search stays usable when the daemon is down.
+- `keepProject` binds the id list as one JSON parameter through `json_each` instead of building an `IN (?,?,?)` clause from it.
+- The search log records which project a search was scoped to.
+
 ## [0.2.1]
 
 - `memory_current_project` sends the caller's `cwd`. Without it the daemon answers about its own directory (`c:\windows\system32`), which is never the project being asked about.

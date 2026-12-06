@@ -110,6 +110,9 @@ test("memory_search answers with ranked ids and marks the link rows", async () =
 		const out = await loaded.tools.get("memory_search")!.execute("t1", {
 			query: "продолжим работу над картой",
 			limit: 5,
+			// The fixture rows live in p1/p2 and the temp directory is not a project,
+			// so this test asks for the whole store on purpose.
+			all_projects: true,
 		});
 		const text = out.content[0].text;
 		assert.match(text, /#\d+ \[fts\]/);
@@ -143,6 +146,33 @@ test("a missing store explains itself instead of throwing", async () => {
 	try {
 		const out = await loaded.tools.get("memory_search")!.execute("t3", { query: "что угодно" });
 		assert.match(out.content[0].text, /No Engram store/);
+	} finally {
+		loaded.close();
+		cleanup(dir);
+	}
+});
+
+test("memory_search scopes to a project unless all_projects is set", async () => {
+	const { dir, store } = fixture();
+	const loaded = await loadExtension(store, join(dir, "cache"));
+	try {
+		const tool = loaded.tools.get("memory_search")!;
+		const scoped = await tool.execute("t4", { query: "бэкап базы", limit: 5, project: "p1", mode: "bm25" });
+		assert.equal(
+			(scoped.details.results as unknown[]).length,
+			0,
+			"the p2 row must not answer a search scoped to p1",
+		);
+		const everywhere = await tool.execute("t5", {
+			query: "бэкап базы",
+			limit: 5,
+			mode: "bm25",
+			all_projects: true,
+		});
+		assert.ok(
+			(everywhere.details.results as { project: string }[]).some((r) => r.project === "p2"),
+			"all_projects must reach the other project",
+		);
 	} finally {
 		loaded.close();
 		cleanup(dir);

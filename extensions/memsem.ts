@@ -22,6 +22,7 @@ import {
 	logSearch,
 	openSidecarFor,
 	openStore,
+	projectFor,
 	resolvePaths,
 	search,
 	stats,
@@ -44,6 +45,7 @@ type SearchParams = {
 	limit?: number;
 	mode?: "link" | "bm25";
 	project?: string;
+	all_projects?: boolean;
 };
 
 interface Handles {
@@ -119,7 +121,17 @@ export default function (pi: ExtensionAPI) {
 					description:
 						"link = keywords first, then the matched session's findings; bm25 = keywords only",
 				},
-				project: { type: "string", description: "restrict to one project name" },
+				project: {
+					type: "string",
+					description:
+						"restrict to one project; defaults to this directory's project. " +
+						"A bare search over the whole store lets a 2 000-row project bury the relevant ones",
+				},
+				all_projects: {
+					type: "boolean",
+					default: false,
+					description: "search every project instead of only this directory's",
+				},
 			},
 			required: ["query"],
 			additionalProperties: false,
@@ -132,11 +144,18 @@ export default function (pi: ExtensionAPI) {
 			}
 			const mode = (params.mode ?? "link") as Mode;
 			const limit = params.limit ?? 5;
-			const result = search(conn.store, conn.sidecar, params.query, limit, mode, params.project);
+			// Scope to this directory's project unless asked otherwise. Measured on the
+			// frozen snapshot: scoping gained 14 cases at position <=5 across 176 cases and
+			// lost none, and it is what keeps a 2 000-row project from burying this one.
+			const scope = params.all_projects
+				? undefined
+				: params.project ?? projectFor(runtime?.cwd ?? process.cwd());
+			const result = search(conn.store, conn.sidecar, params.query, limit, mode, scope);
 			logSearch(paths.cache, {
 				query: params.query,
 				mode,
 				limit,
+				project: scope ?? null,
 				ids: result.results.map((r) => r.id),
 				ms: performance.now() - started,
 			});

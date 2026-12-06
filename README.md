@@ -21,7 +21,7 @@ The one thing keywords cannot do is find a finding that *paraphrases* the questi
 
 | tool | what it does |
 |---|---|
-| `memory_search` | ranked results from the local store; `mode: "link"` (default) or `"bm25"` |
+| `memory_search` | ranked results from this directory's project; `mode: "link"` (default) or `"bm25"`; `all_projects: true` to widen |
 | `memory_get` | read one memory in full, by id |
 | `memory_save` / `memory_update` | write a new topic, or rewrite an existing one by id |
 | `memory_search_prompts` | find which session discussed something |
@@ -58,6 +58,11 @@ no keyword match: these are session neighbours, verify before relying
 1. **bm25 over content words** of the question, with a Russian/English stopword list. Content words are matched with `\p{L}`, not `\w` — `\w` is ASCII and turns a Russian query into a handful of Latin fragments.
 2. **The link.** The question is matched against stored prompts (`user_prompts`). Up to three sessions are taken, and each contributes up to four of its observations, `type = 'passive'` findings first, newest first.
 3. **Assembly.** The first three bm25 rows stay exactly where they were, then the linked rows, then the rest of bm25. The first answer never gets worse.
+4. **Scope.** The search is restricted to the project of the current directory unless
+   `all_projects: true`. Measured on the frozen snapshot, scoping gained 14 cases at
+   position ≤ 5 across 176 cases and lost none. Without it a store whose largest project
+   holds 2 000 rows answers with that project's rows: searching from a small project
+   returned foreign rows in 1, 2 and 5 of 5 answers on three sampled questions.
 
 Measured on frozen copies of a real store, `found in the top 5`:
 
@@ -66,6 +71,10 @@ Measured on frozen copies of a real store, `found in the top 5`:
 | 85 real questions, one project | 0.56 | **0.85** |
 | 46 questions, another project | 0.41 | **0.59** |
 | 20 paraphrase cases (question vs. finding) | 0.20 | **0.85** |
+
+Scoping to the project is a separate gain, on the same snapshot: +14 cases at position
+≤5 and no losses across 176 cases in five sets, with the largest change in the two other
+projects (banbook 0.46 → 0.70 found, mumblish 0.25 → 0.62 for bm25).
 
 Also measured, and worth knowing before you trust those numbers: the cases are built from stored prompts, so the link gets help it will not always get in the wild — a user's prompt is usually short ("let's continue with the map"), while the topic lives in the agent's replies. Treat the numbers as an upper bound. On the same cases the link *lost* one case out of 122 at top-5 and changed nothing at top-3.
 
