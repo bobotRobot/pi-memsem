@@ -2,6 +2,15 @@
 
 Pi reads this file to show what changed after a package update. Keep version headings in the form `## [x.y.z]`.
 
+## [0.5.0]
+
+Memory is now recommended at two moments instead of "often".
+
+- **The protocol names two call points.** Before the first `read`/`grep`/`bash` in an area the session has no context for, and after the context was compacted. It also says not to search twice for something already read in the files or already retrieved — measured, repeated searches arrived 46 and 146 steps into a session, after the files had been read.
+- **A hint is delivered after compaction** (`session_compact` → `nextTurn`), because compaction removes exactly the reasoning memory kept. Previously the protocol mentioned it only in the always-on prompt.
+- **`scripts/measure-memory.mjs`** measures whether the claim holds, from session logs: what the assistant did in its first action after each `memory_search`. Baseline at 0.5.0, 21 searches: 10 (48%) closed the question, 2 read a candidate in full, 4 wrote back, 2 returned nothing, median answer 968 characters.
+- Cost, stated rather than hidden: the protocol grew 1 494 → 2 204 characters, about 180 tokens on every request. The hint costs nothing until a compaction happens.
+
 ## [0.4.1]
 
 - **`memory_session_summary` works.** Its spec posted to `/observations` without a `title`, and the daemon answers `observation title is required`, so every call failed with that error. The spec now sends a default title `Session summary` and `type: session_summary`. Found in a real keeper session log, not in a test — the tool had never once succeeded.

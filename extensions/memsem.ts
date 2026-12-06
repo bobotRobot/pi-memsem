@@ -38,7 +38,7 @@ import {
 } from "../src/engram.ts";
 import { buildRequest, formatReply, TOOLS } from "../src/tools.ts";
 import { SCHEMAS } from "../src/schemas.ts";
-import { MEMORY_PROTOCOL } from "../src/protocol.ts";
+import { COMPACTION_HINT, MEMORY_PROTOCOL } from "../src/protocol.ts";
 
 type SearchParams = {
 	query: string;
@@ -335,6 +335,21 @@ export default function (pi: ExtensionAPI) {
 		remember(ctx);
 	});
 	pi.on("session_end", close);
+
+	// Compaction is the second of the protocol's two call points: the reasoning that led
+	// to the current state is gone while the state is unchanged, so this is where a
+	// search costs little and returns work that is no longer in the context. `nextTurn`
+	// delivers it with the next prompt instead of starting a run of its own.
+	pi.on("session_compact", (_event: unknown) => {
+		pi.sendMessage(
+			{
+				customType: "memsem-compaction",
+				content: COMPACTION_HINT,
+				display: false,
+			},
+			{ deliverAs: "nextTurn" },
+		);
+	});
 }
 
 export { join as _join };
