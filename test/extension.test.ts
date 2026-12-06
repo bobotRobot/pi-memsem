@@ -26,7 +26,12 @@ type Tool = {
 	) => Promise<{ content: { text: string }[]; details: Record<string, unknown> }>;
 };
 
-type Loaded = { tools: Map<string, Tool>; close: () => void };
+type Loaded = {
+	tools: Map<string, Tool>;
+	close: () => void;
+	compact: () => void;
+	sent: { content: unknown; options?: Record<string, unknown> }[];
+};
 
 function fixture(): { dir: string; store: string } {
 	const dir = mkdtempSync(join(tmpdir(), "memsem-ext-"));
@@ -62,15 +67,24 @@ async function loadExtension(store: string, cache: string): Promise<Loaded> {
 	const mod = await import("../extensions/memsem.ts");
 	const tools = new Map<string, Tool>();
 	const handlers = new Map<string, () => void>();
+	const sent: { content: unknown; options?: Record<string, unknown> }[] = [];
 	const fake = {
 		registerTool: (t: Tool) => void tools.set(t.name, t),
 		registerCommand: () => {},
 		on: (name: string, fn: () => void) => void handlers.set(name, fn),
+		sendMessage: (content: unknown, options?: Record<string, unknown>) => {
+			sent.push({ content, options });
+		},
 	};
 	(mod.default as (pi: unknown) => void)(fake);
 	// An open SQLite handle keeps the temp directory alive on Windows, so the
 	// tests close through the same hook the host uses.
-	return { tools, close: () => handlers.get("session_end")?.() };
+	return {
+		tools,
+		close: () => handlers.get("session_end")?.(),
+		compact: () => handlers.get("session_compact")?.(),
+		sent,
+	};
 }
 
 function cleanup(dir: string): void {
@@ -173,6 +187,25 @@ test("memory_search scopes to a project unless all_projects is set", async () =>
 			(everywhere.details.results as { project: string }[]).some((r) => r.project === "p2"),
 			"all_projects must reach the other project",
 		);
+	} finally {
+		loaded.close();
+		cleanup(dir);
+	}
+});
+
+test("a compaction queues the hint for the next turn", async () => {
+	const { dir, store } = fixture();
+	const loaded = await loadExtension(store, join(dir, "cache"));
+	try {
+		loaded.compact();
+		assert.equal(loaded.sent.length, 1, "compaction must deliver exactly one hint");
+		const [message] = loaded.sent;
+		// nextTurn, not steer: the point is to reach the next request without
+		// starting a turn of its own right after compaction.
+		assert.equal(message.options?.deliverAs, "nextTurn");
+		const body = JSON.stringify(message.content);
+		assert.match(body, /memory_search/);
+		assert.match(body, /compacted/);
 	} finally {
 		loaded.close();
 		cleanup(dir);
