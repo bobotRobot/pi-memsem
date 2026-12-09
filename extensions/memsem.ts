@@ -39,6 +39,7 @@ import {
 import { buildRequest, formatReply, TOOLS } from "../src/tools.ts";
 import { SCHEMAS } from "../src/schemas.ts";
 import { COMPACTION_HINT, MEMORY_PROTOCOL } from "../src/protocol.ts";
+import { actionFor, keepTrap, trapMessage } from "../src/recall.ts";
 
 type SearchParams = {
 	query: string;
@@ -282,6 +283,55 @@ export default function (pi: ExtensionAPI) {
 	pi.on("before_agent_start", (event: { systemPrompt?: string }, ctx: unknown) => {
 		remember(ctx);
 		return { systemPrompt: `${event.systemPrompt ?? ""}\n\n${MEMORY_PROTOCOL}` };
+	});
+
+	// The missing link between a recorded trap and the action that trips it.
+	//
+	// Measured: of 1630 `git commit` calls a memory_search appeared in the ten
+	// preceding calls once (0.1%), and after 370 guard blocks the model went to
+	// memory zero times. The trap "commits to main are blocked" was recorded on
+	// 2026-09-13 and fired 296 times afterwards while sitting at position 1 for a
+	// properly worded query — the store works, the model simply never asks. By the
+	// time a tool call is being chosen the decision is made, so the protocol cannot
+	// help here; the warning has to arrive on its own.
+	//
+	// `deliverAs: "steer"` puts it in front of the model after this call's tools
+	// drain and before the next LLM request, which is the only window where it can
+	// still change what the model does next.
+	let lastWarned = "";
+	pi.on("tool_call", (event: { toolName?: string; input?: unknown }, ctx: unknown) => {
+		const input = (event.input ?? {}) as { command?: unknown; code?: unknown };
+		const command =
+			typeof input.command === "string"
+				? input.command
+				: typeof input.code === "string"
+					? input.code
+					: null;
+		if (command === null) return;
+		const action = actionFor(command);
+		if (!action) return;
+		// One lookup per distinct action per session, not per call: a session runs
+		// dozens of commits and repeating the same three lines would be noise that
+		// teaches the model to skim past memory.
+		const key = `${remember(ctx).sessionId}:${action.label}`;
+		if (lastWarned === key) return;
+		const conn = connect();
+		if (!conn) return;
+		lastWarned = key;
+		const run = remember(ctx);
+		try {
+			const scope = projectFor(run.cwd);
+			const found = search(conn.store, conn.sidecar, action.query, 8, "link", scope ?? undefined);
+			const message = trapMessage(action, keepTrap(found.results));
+			if (message === null) return;
+			pi.sendMessage(
+				{ customType: "memsem-recall", content: message, display: true },
+				{ deliverAs: "steer" },
+			);
+		} catch {
+			// A recall hint is an optimisation; never let it fail a tool call.
+			lastWarned = "";
+		}
 	});
 
 	// Capture the prompt the way gentle-engram did: the daemon stores it against the

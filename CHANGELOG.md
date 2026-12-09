@@ -1,6 +1,16 @@
 # Changelog
 
 Pi reads this file to show what changed after a package update. Keep version headings in the form `## [x.y.z]`.
+## [0.6.0]
+
+Memory now arrives at the moment of action instead of waiting to be asked.
+
+- **The gap this closes, measured.** Across 731 session files there were 1 630 `git commit` calls and a `memory_search` in the ten preceding calls in **one** of them (0.1%). Of 370 commits blocked by a guard, the model went to memory **after** the block **zero** times. The trap “commits to main are blocked” was recorded on 2026-09-13 (#171) and fired **296** times afterwards — while sitting at position 1 for a properly worded query. The store and the ranker were fine; the protocol was never consulted at the moment that mattered, because by the time a tool call is chosen the decision is already made.
+- **A `tool_call` hook looks up the action, not the task.** For commands with a known trap shape (`git commit/merge/rebase`, `git push`, `psql`, package installs, test runners) it searches memory and injects the matching rows with `deliverAs: "steer"`, which lands after the call's tools drain and before the next request — the one window where it can still change what happens next.
+- **Only `pattern` and `discovery` rows are injected, at most three, once per action per session.** `decision` is project history, `passive` restates the dialogue, and a hint repeated on every commit becomes noise the model learns to skim.
+- **The hint is a reminder, not an order** — “use it if it applies, or ignore it and say why” — because the matched row may not fit the current task.
+- Live check on 2026-12-09: a `git commit --dry-run` in keeper produced the hint with #171, #601 and #742, and the model used #742 to conclude that a real commit from that cwd was doomed — and that `git -C` (#601) is a hole it must not use.
+
 ## [0.5.1]
 
 The findings writer stops storing rows that cannot answer anything.
