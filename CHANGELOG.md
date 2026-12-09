@@ -1,6 +1,15 @@
 # Changelog
 
 Pi reads this file to show what changed after a package update. Keep version headings in the form `## [x.y.z]`.
+## [0.6.1]
+
+The measurement baseline lives in code, so it cannot be mistyped or quietly moved.
+
+- **`src/baseline.ts`** holds the cutoff — `2026-12-09T00:00:00`, pi-memsem 0.6.0, commit b6f4989 — and the facts measured at it. Every report reads the mark from here instead of taking `--split` on the command line.
+- **`scripts/trap-rate.mjs`** reports the one number that decides whether the recall hook works: the share of watched actions that end blocked, split on the mark. Baseline is `370/1630 = 23%`.
+- **First reading, and it is honest about its size**: 43 commits after the mark, 8 blocked = 19% — inside five points of the baseline, so *not enough signal to call it*. A keeper-only slice reads 2/22 = 9%, but 22 commits is even less to stand on. The report says so rather than declaring a win.
+- The first version of that report compared an all-actions rate (14%) against a git-commit baseline (23%) and called it a win. That is arithmetic, not behaviour, and the comparison is now restricted to `git commit`, with the all-actions figure printed separately and labelled as not comparable. A test pins the distinction.
+
 ## [0.6.0]
 
 Memory now arrives at the moment of action instead of waiting to be asked.
