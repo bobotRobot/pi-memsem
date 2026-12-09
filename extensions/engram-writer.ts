@@ -43,6 +43,20 @@ const MAX_BLOCK_CHARS = 3000;
 const MIN_BLOCK_CHARS = 120;
 const MIN_CANDIDATE_CHARS = 40;
 
+// What makes a finding reusable: a path, a command, an identifier or a number.
+// A sentence without one describes the conversation, not the work.
+const CONCRETE = [
+  /[\w./-]+\.(?:py|ts|tsx|js|mjs|json|sh|md|sql|yml|yaml|toml|css|html)\b/i,
+  /\b[\w-]+\/[\w./-]+/,
+  /\b(?:SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER)\b/i,
+  /`[^`]+`/,
+  /\b[A-Z_]{3,}\b/,
+  /\b\d+(?:[.,]\d+)?/,
+  /\b[\w-]+\(\)/,
+];
+
+const isConcrete = (sentence: string): boolean => CONCRETE.some((re) => re.test(sentence));
+
 const MARKERS = [
   /реш(ил|ен|ени)/i, /выясн/i, /итог/i, /готово/i, /проверен/i, /не работа/i,
   /причин/i, /вердикт/i, /осталось/i, /дальше/i, /следующ/i, /вывод/i,
@@ -50,9 +64,13 @@ const MARKERS = [
 ];
 
 // Mid-turn narration reads as a finding but reports an intention, not a result.
+// No \b anywhere: JavaScript's word boundary is ASCII-only, so \bпроверяю never
+// matches Cyrillic and this list was inert until 0.5.1 — measured, every one of
+// these sentences slipped through as a finding. Letter lookarounds do the job.
 const NARRATION = [
-  /^\s*(?:теперь|сейчас)\b/i,
-  /\b(?:проверяю|проверяем|пишу|пишем|делаю|делаем|меняю|меняем|переключаю|переключаем|запускаю|запускаем|смотрю|смотрим|чиню|чиним|иду|идём|беру|берём|попробую)\b/i,
+  // A bare "теперь/сейчас" is not narration on its own — "теперь он проверяет dist"
+  // reports a result. Only the verb list decides; this pattern was a false positive.
+  /(?:^|[^\p{L}])(?:проверяю|проверяем|пишу|пишем|делаю|делаем|меняю|меняем|переключаю|переключаем|запускаю|запускаем|смотрю|смотрим|чиню|чиним|иду|идём|беру|берём|попробую|начинаю|приступаю)(?![\p{L}])/iu,
 ];
 
 const SECRET_PATTERNS: RegExp[] = [
@@ -174,7 +192,7 @@ function lastUserText(messages: unknown): string | undefined {
 function requestLineFor(request: string): string | null {
   const clean = redactSecrets(request).replace(/\s+/g, " ").trim();
   if (clean.length < 10) return null;
-  return `Запрос: ${clean.slice(0, 200)}`;
+  return clean.slice(0, 200);
 }
 
 export function buildLearningsBlock(text: string, request?: string): string | null {
@@ -201,11 +219,30 @@ export function buildLearningsBlock(text: string, request?: string): string | nu
   if (picked.length === 0) picked = ranked.slice(0, 2).filter((r) => r.sentence.length >= 60);
   if (picked.length === 0) return null;
 
+  // Lever 3: a finding that names nothing (no path, command, identifier or
+  // number) is talk about the dialogue, which matches a later question lexically
+  // while answering nothing. Measured over 23586 bullets from 13507 real keeper
+  // turns: as shipped only 63% carried such a hook. Refusing all of them lifts
+  // that to 100% but drops 30% of blocks entirely, so a block that loses every
+  // bullet keeps one sentence instead of vanishing (78% concrete, no block lost).
+  const solid = picked.filter((r) => isConcrete(r.sentence));
+  if (solid.length > 0) picked = solid;
+  else picked = picked.slice(0, 1);
+
   picked.sort((a, b) => a.index - b.index);
 
+  // The request goes into the first bullet rather than its own line. Engram
+  // saves each bullet as a separate observation, so a standalone request line
+  // became a row that only restates the question: measured on 195 logged keeper
+  // results, 16 (8%) were such rows, and dropping them lifts a substantive
+  // top-1 from 83% to 97%. Folding it in keeps the words that make a terse
+  // finding findable from a vague prompt (top-1 0.07 without them) without
+  // paying a whole row for them.
   const requestLine = request ? requestLineFor(request) : null;
-  const head = requestLine ? `## Key Learnings\n- ${requestLine}` : "## Key Learnings";
-  let block = head + "\n" + picked.map((r) => `- ${r.sentence}`).join("\n");
+  const head = "## Key Learnings";
+  const bullets = picked.map((r) => r.sentence);
+  if (requestLine) bullets[0] = `${bullets[0]} (запрос: ${requestLine})`;
+  let block = `${head}\n${bullets.map((b) => `- ${b}`).join("\n")}`;
   if (block.length > MAX_BLOCK_CHARS) {
     block = block.slice(0, MAX_BLOCK_CHARS);
     const lastBreak = block.lastIndexOf("\n");

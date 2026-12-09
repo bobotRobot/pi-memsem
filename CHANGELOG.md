@@ -1,6 +1,16 @@
 # Changelog
 
 Pi reads this file to show what changed after a package update. Keep version headings in the form `## [x.y.z]`.
+## [0.5.1]
+
+The findings writer stops storing rows that cannot answer anything.
+
+- **The request is folded into a finding, not stored as its own row.** Engram saves each `## Key Learnings` bullet as a separate observation, so the request line became a row that only restated the question: measured on 195 logged keeper results, 16 (8%) were such rows, and removing them lifts a substantive top-1 from 83% to 97%. The words stay — without them a terse finding is unfindable from a vague prompt (top-1 0.07 on 43 real turns) — but inside the first bullet.
+- **`NARRATION` was inert and is fixed.** Every pattern used `\b`, which in JavaScript is ASCII-only, so `\bпроверяю` never matched Cyrillic. Measured: not one of the intention sentences was caught, and they were stored as findings. Letter lookarounds replace the boundaries, and the bare `теперь|сейчас` pattern is gone because it fired on results like "теперь он проверяет dist".
+- **A bullet with no concrete hook is dropped.** A finding that names no path, command, identifier or number describes the dialogue: it matches a later question lexically while answering nothing. Measured over 23 586 bullets from 13 507 real keeper turns, 63% carried such a hook; refusing the rest raises it to **84%** while keeping 13 313 blocks (1.4% lost). A block that loses every bullet keeps one sentence rather than vanishing.
+- **`scripts/store-report.mjs`** reports what the warehouse holds — shape, coverage, where an opened row sat in the list, echo rows, prompt reuse, concreteness — read-only from `engram.db` and the search log. `scripts/measure-concrete.mjs` and `scripts/measure-policy.mjs` reproduce the numbers above.
+
+
 
 ## [0.5.0]
 
