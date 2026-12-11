@@ -1,6 +1,16 @@
 # Changelog
 
 Pi reads this file to show what changed after a package update. Keep version headings in the form `## [x.y.z]`.
+## [0.6.2]
+
+The recall hook was measured and turned out to be wrong in two ways: it searched the wrong project, and the measurement that said it worked was counting the wrong things.
+
+- **Worktrees were searching an empty project.** `projectFor` took the directory's own name, but `git worktree add` names the directory after the branch and writes a `.git` *file* holding `gitdir: D:/projects/keeper/.git/worktrees/keeper-ui`. So the keeper worktrees resolved to `keeper-ui` and `keeper-core`, which hold **0** rows, while the real store has 2 441 under `keeper`. Every pre-action recall fired from a worktree found nothing — including the 12 commits in keeper-ui and 4 in keeper-core. `projectFor` now reads the worktree pointer and names the main repository; a new `mainRepoOf` is the piece that parses it, and it returns null for a plain clone so nothing else changes.
+- **The cutoff sat seven hours early.** `MARK` was `2026-12-09T00:00:00`, but the hook only went live in `b6f4989` at **17:27Z** (20:27 MSK). Commits made earlier that same day — before the code existed — were counted as evidence the hook helped. The mark is now that instant, and the test that asserted midnight now asserts the difference, so it cannot drift back.
+- **The report counted prose about commits as commits.** `\bgit\s+commit\b` matched the probes used to measure this: `python - <<'PY'` blocks parsing git calls, `pi -p "… git commit …"` prompts, and `git commit --dry-run`. One keeper sample read as 50 commits when 32 were real, with five of the seven "blocked" entries being the measurement itself. `isRealCommit` now requires the words to start a command and rejects nested shells and `--dry-run`.
+- **Measured after the fixes**: 26 real `git commit`s after the mark, **0** blocked, against a baseline of 370/1630 = 23%. The sample is still small — the report says a read needs roughly 150 commits — but it is now measuring behaviour instead of arithmetic.
+- **Verified from a worktree, not assumed**: with the fix, a lookup from `keeper-ui` resolves to project `keeper` and returns #171, #601, #514 and #742, the trap rows it could not see before.
+
 ## [0.6.1]
 
 The measurement baseline lives in code, so it cannot be mistyped or quietly moved.

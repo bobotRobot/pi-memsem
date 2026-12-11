@@ -24,14 +24,37 @@ const only = projArg >= 0 ? (argv[projArg + 1] ?? "").toLowerCase() : "";
 
 // The actions the recall hook watches, as the hook itself matches them.
 const WATCHED = [
-  { name: "git commit/merge", test: /\bgit\s+(?:commit|merge|rebase)\b/ },
+  // Commit-shaped prose is common here (probes parse git calls, prompts quote them), so
+  // the commit test is a function rather than a regex that matches anywhere.
+  { name: "git commit/merge", test: (c) => isRealCommit(c) },
   { name: "git push", test: /\bgit\s+push\b/ },
   { name: "psql", test: /\b(?:psql|pg_dump|pg_restore)\b/ },
   { name: "install", test: /\b(?:pip|poetry|uv|npm|pnpm|yarn)\s+(?:install|add|i)\b/ },
   { name: "tests", test: /\b(?:pytest|jest|vitest)\b|python\s+-m\s+pytest/ },
 ];
 
-const watchOf = (command) => WATCHED.find((w) => w.test.test(command)) ?? null;
+/**
+ * Whether a command really commits, as opposed to merely mentioning a commit.
+ *
+ * The naive `\bgit\s+commit\b` test counted the probes written while measuring this:
+ * `python - <<'PY'` blocks that parse git calls, `pi -p "... git commit ..."` prompts and
+ * `git commit --dry-run`, which never reaches a guard. That inflated one keeper run from
+ * 32 real commits to 50 and put five non-commits in the blocked list, so a filter here is
+ * the difference between counting behaviour and counting prose about behaviour.
+ */
+const NESTED = /<<'?(?:PY|EOF|JS)'?|\bpi\s+(?:-p|-ne)\b|\bnode\s+-e\b|\bpython(?:3)?\s+-c\b/;
+
+function isRealCommit(command) {
+  if (/--dry-run\b/.test(command)) return false;
+  // `git commit` must start a command, optionally after a `cd ... &&` prefix.
+  const at = /(?:^|\n|&&|;|\|)\s*(?:cd\s+[^&;\n]+\s*&&\s*)?git\s+commit\b/.exec(command);
+  if (at === null) return false;
+  // A heredoc or a `-e` script that merely contains the words is not a commit.
+  const nested = NESTED.exec(command);
+  return nested === null || nested.index > at.index;
+}
+const watchOf = (command) =>
+  WATCHED.find((w) => (typeof w.test === "function" ? w.test(command) : w.test.test(command))) ?? null;
 
 const buckets = {
   before: { calls: 0, blocked: 0, byAction: new Map() },

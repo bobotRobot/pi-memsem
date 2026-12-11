@@ -12,14 +12,19 @@ import assert from "node:assert/strict";
 import { BASELINE, MARK, sideOf } from "../src/baseline.ts";
 
 test("the mark is a fixed instant, not a floating date", () => {
-	assert.equal(MARK, "2026-12-09T00:00:00");
+	assert.equal(MARK, "2026-12-09T17:27:03");
+	// Not midnight: the hook only became live when b6f4989 landed at 20:27 MSK, and
+	// counting the seven hours before it as "after" inflates the sample that decides
+	// whether the hook works. This assertion is the regression guard for that error.
 	assert.ok(!Number.isNaN(Date.parse(MARK)));
 });
 
 test("calls are split on the correct side of the mark", () => {
 	assert.equal(sideOf("2026-12-08T23:59:59"), "before");
-	assert.equal(sideOf("2026-12-09T00:00:00"), "after");
-	assert.equal(sideOf("2026-12-09T11:38:00"), "after");
+	// The hook's own commit sits exactly on the mark and belongs to the after side.
+	assert.equal(sideOf("2026-12-09T17:27:03"), "after");
+	// A commit made earlier the same day, before the hook existed, is still "before".
+	assert.equal(sideOf("2026-12-09T11:38:00"), "before");
 	assert.equal(sideOf("2026-12-10T08:00:00"), "after");
 });
 

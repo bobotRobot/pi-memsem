@@ -14,7 +14,7 @@
  */
 
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, mkdirSync, appendFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, appendFileSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -63,6 +63,15 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env): Paths {
  * then the basename of the repository root, then the directory's own basename. It is
  * deliberately shallow — getting it wrong means a search that quietly looks in the
  * wrong project — so a caller that already asked the daemon should prefer that answer.
+ *
+ * A worktree is the trap here. `git worktree add` puts a *file* named `.git` in the
+ * worktree root holding `gitdir: D:/projects/keeper/.git/worktrees/keeper-ui`, and the
+ * worktree's own directory is named after the branch (`keeper-ui`, `keeper-core`).
+ * Taking `basename(current)` therefore invents a project that was never created: on
+ * 2026-12-11 the store held 2441 rows under `keeper` and 0 under `keeper-ui` and
+ * `keeper-core`, so every pre-action recall fired from a worktree searched an empty
+ * project and found nothing. The name has to come from the main repository — the part
+ * of the gitdir path before `.git/worktrees/` — not from the directory we stand in.
  */
 export function projectFor(cwd: string, env: NodeJS.ProcessEnv = process.env): string | null {
 	const explicit = env.ENGRAM_PROJECT?.trim();
@@ -79,12 +88,35 @@ export function projectFor(cwd: string, env: NodeJS.ProcessEnv = process.env): s
 				// An unreadable config is not a project name; keep walking up.
 			}
 		}
+		// A directory named `.git` is a normal clone; only a *file* carries a worktree
+		// pointer, and reading a directory with readFileSync throws EISDIR.
+		if (existsSync(join(current, ".git")) && !statSync(join(current, ".git")).isDirectory()) {
+			const main = mainRepoOf(readFileSync(join(current, ".git"), "utf8"));
+			if (main !== null) return basename(main).toLowerCase() || null;
+		}
 		if (existsSync(join(current, ".git"))) return basename(current).toLowerCase() || null;
 		const parent = dirname(current);
 		if (parent === current) break;
 		current = parent;
 	}
 	return basename(cwd).toLowerCase() || null;
+}
+
+/**
+ * The main repository a worktree points at, from the contents of its `.git` file.
+ *
+ * Returns null for anything that is not a worktree pointer, so a plain directory or
+ * a `.git` directory keeps the old behaviour. Kept tolerant on purpose: the value is
+ * a Windows path with forward slashes here (`D:/projects/keeper/.git/worktrees/x`),
+ * and matching either separator means the same code works on a host without the quirk.
+ */
+export function mainRepoOf(pointer: string): string | null {
+	const match = /^gitdir:\s*(.+?)\s*$/m.exec(pointer);
+	if (match === null) return null;
+	const gitdir = match[1].replace(/\\/g, "/");
+	const cut = gitdir.indexOf("/.git/worktrees/");
+	if (cut <= 0) return null;
+	return gitdir.slice(0, cut);
 }
 
 export function openStore(path: string): DatabaseSync | null {

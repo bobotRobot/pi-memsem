@@ -25,8 +25,36 @@ import {
 	syncPrompts,
 	words,
 	openSidecarFor,
+	projectFor,
+	mainRepoOf,
 	resolvePaths,
 } from "../src/core.ts";
+
+test("a worktree resolves to the main repository, not to its branch directory", () => {
+	// `git worktree add` names the directory after the branch and writes a `.git` *file*
+	// holding the pointer. Reading only the basename invented projects `keeper-ui` and
+	// `keeper-core`, which held 0 rows, so every pre-action recall fired from a worktree
+	// searched an empty project. The store has 2441 rows under `keeper`.
+	assert.equal(
+		mainRepoOf("gitdir: D:/projects/keeper/.git/worktrees/keeper-ui"),
+		"D:/projects/keeper",
+	);
+	// Backslashes are the same path on this host, and a host without worktrees must not
+	// be affected at all.
+	assert.equal(
+		mainRepoOf("gitdir: D:\\projects\\keeper\\.git\\worktrees\\keeper-core"),
+		"D:/projects/keeper",
+	);
+	assert.equal(mainRepoOf("not a pointer"), null);
+	assert.equal(mainRepoOf("gitdir: D:/projects/keeper/.git"), null);
+});
+
+test("projectFor keeps a plain repository and falls back to the directory name", () => {
+	// A normal clone still resolves by its own name; only worktrees change.
+	assert.equal(projectFor("D:/projects/keeper"), "keeper");
+	assert.equal(projectFor("D:/projects/keeper/src"), "keeper");
+	assert.equal(projectFor("C:/Users/rt"), "rt", "a non-repository keeps the old fallback");
+});
 import { TOOLS, buildRequest } from "../src/tools.ts";
 
 const OBS = [

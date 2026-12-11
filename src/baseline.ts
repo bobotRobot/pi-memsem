@@ -27,8 +27,16 @@
  * but whether the block rate falls from 370/1630 = 23%.
  */
 
-/** The cutoff: everything at or after this instant is "after the mark". */
-export const MARK = "2026-12-09T00:00:00";
+/**
+ * The cutoff: everything at or after this instant is "after the mark".
+ *
+ * It is the moment the recall hook became live, not midnight of that day. The first
+ * version said `2026-12-09T00:00:00`, which counted the seven hours of commits made
+ * before `b6f4989` landed as work the hook had influenced. That inflated the "after"
+ * sample with pre-hook commits and made the one measurement that matters easier to
+ * misread.
+ */
+export const MARK = "2026-12-09T17:27:03";
 
 /** Facts measured at MARK, so a report can show the comparison without a lookup. */
 export const BASELINE = {

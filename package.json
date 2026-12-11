@@ -1,6 +1,6 @@
 {
   "name": "pi-memsem",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Memory for Pi over a local Engram store: keyword and session-link search, plus the write tools that were gentle-engram",
   "type": "module",
   "license": "MIT",
