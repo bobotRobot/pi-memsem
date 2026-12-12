@@ -1,6 +1,16 @@
 # Changelog
 
 Pi reads this file to show what changed after a package update. Keep version headings in the form `## [x.y.z]`.
+## [0.6.3]
+
+The guard-block rate was the wrong metric, and the reason is measured rather than argued: commits launched from a `paseo/worktrees` checkout were blocked **7.5%** of the time, from the main repository **33.7%**. So the number moved when the working directory moved. Keeper's post-mark sample was 41 worktree commits and one main-repo commit — 0 blocked, which a hook doing nothing would also produce with ~4% probability. That is a change of address, not a win.
+
+- **`src/repeats.ts` + `scripts/repeat-rate.mjs`** replace it with a metric the address cannot move: after a tool call fails, does the agent go on to fail *the same way again in that session*. Failures are read from `isError` on the tool result, which the transcript marks honestly (6 795 of 90 292 results across all projects).
+- **A signature normalises paths and numbers**, so two instances of one mistake stay one mistake instead of becoming a thousand "distinct" events — the same error the block-rate metric made, one level down.
+- **The first definition was also wrong and was measured wrong**: counting only a byte-identical retry gave a **median session of 0.0%** over 259 keeper sessions behind one session that scored 97.9% from a missing `.venv/Scripts/python.exe` retried 1 196 times. An agent retrying rarely types the same command twice. "Same normalized signature later in the same session" is what "did not learn" actually looks like.
+- **Reported as a median session, not a pooled total.** Pooled, that one September session carries 25% of every failure in the corpus and moves the figure from 1.9% to 41.7% — which is exactly how the block rate lied.
+- **Keeper now reads**: before the mark 4 852 failures in 248 sessions, median session **12.5%** repeated; after it 127 failures in 14 sessions, median session **0.0%**, pooled 12.6%. Fourteen sessions is thin and the report says so; the figure that is actually actionable is the current top signature, `direct commits to 'main'`, at 195 failures with **126 of them a repeat inside one session** — the exact behaviour pre-action recall exists to stop, measured for the first time.
+
 ## [0.6.2]
 
 The recall hook was measured and turned out to be wrong in two ways: it searched the wrong project, and the measurement that said it worked was counting the wrong things.
