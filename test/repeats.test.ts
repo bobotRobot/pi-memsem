@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { repeatShare, repeatsOf, signatureOf } from "../src/repeats.ts";
+import { coverageOf, isKnown, repeatShare, repeatsOf, signatureOf, signatureWords } from "../src/repeats.ts";
 
 test("a signature ignores paths and numbers, so one mistake stays one signature", () => {
 	// The guard-block metric's failure was comparing things that were not alike; a
@@ -57,4 +57,36 @@ test("the share is over failures, not over signatures", () => {
 	];
 	assert.equal(repeatShare(rows), 0.4);
 	assert.equal(repeatShare([]), 0);
+});
+
+test("a real hit covers most of the signature's words, noise covers almost none", () => {
+	// Measured against the live store on 2026-12-15: #171 (the git-main trap) covers 8 of
+	// the 9 words of that failure, while the best "match" for `edit: retryable — file
+	// modified since read` was a row about a UI button at 0/8. Half the words is the line;
+	// below it a single shared token (“read”, “got”) makes any row a match.
+	const commit = signatureWords("bash: blocked: direct commits to 'main' are forbidden");
+	assert.ok(isKnown("bash: blocked: direct commits to 'main' are forbidden", [
+		{ text: "#171 [pattern] Git: коммиты в main блокируются — только feature branch blocked direct commits main forbidden" },
+	]));
+	assert.ok(!isKnown("edit: retryable — file modified since read", [
+		{ text: "Кнопка «вниз, к свежему» не гасла никогда — две причины, обе от замера" },
+	]));
+	assert.ok(coverageOf(commit, "main blocked direct commits") > 0.5);
+});
+
+test("grammar words do not make a match", () => {
+	// Without the noise list, "expected array, got string" matched any row containing
+	// "for" or "was" — English grammar puts them in every sentence, so they cannot
+	// identify anything. Single shared content words ("got") are handled by the
+	// coverage threshold instead, not by discarding them here.
+	const words = signatureWords("read: validation failed for tool: expected array was got string");
+	assert.ok(!words.includes("for"));
+	assert.ok(!words.includes("was"));
+	assert.ok(words.includes("validation"));
+	assert.ok(words.includes("array"));
+});
+
+test("an empty or unrelated candidate set is not known", () => {
+	assert.equal(isKnown("bash: blocked: direct commits to 'main'", []), false);
+	assert.equal(isKnown("", [{ text: "anything" }]), false);
 });

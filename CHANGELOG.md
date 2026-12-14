@@ -1,6 +1,15 @@
 # Changelog
 
 Pi reads this file to show what changed after a package update. Keep version headings in the form `## [x.y.z]`.
+## [0.6.4]
+
+The repeat metric now answers the question it was built for: did the store already know about the mistake that repeated.
+
+- **`scripts/repeat-rate.mjs` splits repeats by what the store holds.** For each repeated signature it searches Engram and checks the `pattern`/`discovery` rows — the two types the recall hook can inject — against the signature's words. A repeat the store could have offered and did not is a **memory miss**; a repeat nobody ever wrote down is just a new bug.
+- **A hit needs real coverage, not one shared word.** Searching by signature returns noise: `edit: retryable — file modified since read` “matched” a row about a UI button. `isKnown` / `coverageOf` in `src/repeats.ts` require **half the signature's words** to appear in the row; measured on the live store the real hit (#171 on `direct commits to 'main'`) covers 8 of 9 words, the noise covers 0 of 8. English grammar words are dropped so `for` and `was` cannot make a match.
+- **Result on keeper (2026-12-15)**: before the mark **127 known repeats** — the git-main block, stored in #171 since September, hitting 126 times in one session; after the mark **0 known repeats**, 61 repeats it did not know (the auto-formatter's `edit: retryable` and a mis-shaped `read` call, both tool defects rather than unlearned traps).
+- **Sample grew**: 241 failures in 28 sessions became 244 in 29; the median session stays **0.0%** repeated after the mark against 12.5% before it.
+
 ## [0.6.3]
 
 The guard-block rate was the wrong metric, and the reason is measured rather than argued: commits launched from a `paseo/worktrees` checkout were blocked **7.5%** of the time, from the main repository **33.7%**. So the number moved when the working directory moved. Keeper's post-mark sample was 41 worktree commits and one main-repo commit — 0 blocked, which a hook doing nothing would also produce with ~4% probability. That is a change of address, not a win.

@@ -17,7 +17,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { MARK, sideOf } from "../src/baseline.ts";
-import { median, repeatShare, repeatsOf, shareBySession, signatureOf } from "../src/repeats.ts";
+import { isKnown, median, repeatShare, repeatsOf, shareBySession, signatureOf } from "../src/repeats.ts";
+import { openSidecarFor, openStore, resolvePaths, search } from "../src/core.ts";
 
 const args = process.argv.slice(2);
 const projectArg = args.indexOf("--project");
@@ -135,6 +136,62 @@ console.log("worst signatures (count / how many were retries):");
 for (const row of rows.slice(0, 8)) {
 	const name = row.signature.length > 96 ? `${row.signature.slice(0, 96)}…` : row.signature;
 	console.log(`  ${String(row.count).padStart(4)} / ${String(row.repeated).padStart(4)}  ${name}`);
+}
+
+// Does the store already know about the mistake that repeated? The recall hook injects
+// only `pattern` and `discovery` rows, so those are what counts as "known": a repeat the
+// store could have offered is a memory miss, while a repeat nobody wrote down is just a
+// new bug. Searching with the signature as a query returns plenty of noise (a row about
+// a UI button matched "file modified since read"), so a hit counts only when the row
+// covers half the signature's words — `isKnown` and `KNOWN_COVERAGE` in src/repeats.ts.
+const repeated = rows.filter((r) => r.repeated > 0);
+const paths = resolvePaths();
+const store = openStore(paths.store);
+const sidecar = openSidecarFor(paths.cache);
+
+/** Which repeated signatures the store already holds a `pattern`/`discovery` row for. */
+function knownSplit(list) {
+	const known = [];
+	const unknown = [];
+	for (const row of list) {
+		const query = row.signature.replace(/^[a-z_]+:\s*/, "").slice(0, 120);
+		const found = search(store, sidecar, query, 5, "link", projectFilter ?? undefined);
+		const patterns = found.results
+			.filter((r) => r.type === "pattern" || r.type === "discovery")
+			.map((r) => ({ text: `${r.title} ${r.snippet}` }));
+		if (isKnown(row.signature, patterns)) known.push(row);
+		else unknown.push(row);
+	}
+	return { known, unknown };
+}
+
+if (store !== null && repeated.length > 0) {
+	const all = knownSplit(repeated);
+	const k = all.known.reduce((s, r) => s + r.repeated, 0);
+	const u = all.unknown.reduce((s, r) => s + r.repeated, 0);
+	console.log();
+	console.log("repeats the store knew about (pattern/discovery the hook could inject):");
+	console.log(`  known   : ${String(all.known.length).padStart(3)} signatures, ${String(k).padStart(4)} repeats (${pct(k, k + u)})`);
+	console.log(`  unknown : ${String(all.unknown.length).padStart(3)} signatures, ${String(u).padStart(4)} repeats (${pct(u, k + u)})`);
+
+	// The question the whole exercise asks: a repeat the store could have offered and
+	// did not. Splitting it by the mark is the difference between "memory missed it
+	// before the hook existed" (expected) and "memory missed it while the hook was
+	// live" (the failure worth fixing). Measured 2026-12-15: before the mark 127 known
+	// repeats (the git-main block), after the mark 0.
+	for (const side of ["before", "after"]) {
+		const list = failures.filter((f) => sideOf(f.at) === side);
+		if (list.length === 0) continue;
+		const split = knownSplit(repeatsOf(list).filter((r) => r.repeated > 0));
+		const ks = split.known.reduce((s, r) => s + r.repeated, 0);
+		const us = split.unknown.reduce((s, r) => s + r.repeated, 0);
+		console.log(
+			`  ${side.padEnd(6)}: ${String(ks).padStart(4)} repeats the store knew, ${String(us).padStart(4)} it did not`,
+		);
+		for (const row of split.known.slice(0, 4)) {
+			console.log(`    ${String(row.repeated).padStart(4)} known repeats  ${row.signature.slice(0, 80)}`);
+		}
+	}
 }
 console.log();
 console.log("Read this as: the share of mistakes the agent walked into twice. It does not move");

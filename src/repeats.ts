@@ -67,6 +67,48 @@ export function signatureOf(toolName: string, text: string): string {
 	return `${toolName}: ${cleaned}`;
 }
 
+/** Words that carry no identification — English function words only. */
+const NOISE = new Set(
+	"the a an and or to of in for with on is are was were you your it this that be by at from as not no".split(" "),
+);
+
+/**
+ * The words of a signature that could identify it in prose.
+ *
+ * A signature is a lower-cased English tool error; a store row is prose, often Russian.
+ * Matching works on the shared Latin tokens (paths, commands, identifiers, the error's
+ * own words), and the noise list is only the words English grammar puts everywhere: with
+ * them in, “expected array, got string” matched any row containing "got".
+ */
+export function signatureWords(signature: string): string[] {
+	const found = signature.toLowerCase().match(/[a-z_]{3,}/g) ?? [];
+	return [...new Set(found.filter((w) => !NOISE.has(w)))];
+}
+
+/** Share of those words present in a text, 0 to 1. */
+export function coverageOf(words: string[], text: string): number {
+	if (words.length === 0) return 0;
+	const hay = text.toLowerCase();
+	return words.filter((w) => hay.includes(w)).length / words.length;
+}
+
+/**
+ * What share of a signature's words a store row must contain for the store to "know"
+ * about it.
+ *
+ * Measured against the real store on 2026-12-15: a genuine hit on `direct commits to
+ * 'main'` scored 8/9 against #171, while noise (`edit: retryable — file modified since
+ * read` matching a row about a UI button) scored 0/8 and 1/8. Half the words separates
+ * them; below half it is coincidence of a single token.
+ */
+export const KNOWN_COVERAGE = 0.5;
+
+/** Whether any of the candidate rows is a genuine match for the signature. */
+export function isKnown(signature: string, candidates: Array<{ text: string }>): boolean {
+	const words = signatureWords(signature);
+	return candidates.some((c) => coverageOf(words, c.text) >= KNOWN_COVERAGE);
+}
+
 /**
  * Group failures by signature, counting the ones that were a second attempt at the
  * same thing.
