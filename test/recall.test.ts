@@ -26,6 +26,11 @@ test("commands without a recorded trap cost no lookup", () => {
 	for (const command of ["ls -la", "git status", "cat file.txt", "echo hi", "npm test", ""]) {
 		assert.equal(actionFor(command), null, `${command} should not trigger a lookup`);
 	}
+	// A hyphen is a word boundary, so a plain `merge` alternative matched every
+	// read-only `git merge-base` call: 31 of 230 keeper hints in one week.
+	assert.equal(actionFor("git merge-base --is-ancestor a b"), null, "merge-base is not a commit");
+	assert.equal(actionFor("git merge-base HEAD main"), null, "merge-base is not a commit");
+	assert.equal(actionFor("git merge --no-ff feat/ui")?.label, "git commit/merge", "a real merge still triggers");
 });
 
 test("only rule and cause rows are injected", () => {

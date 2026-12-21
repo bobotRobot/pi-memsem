@@ -40,7 +40,9 @@ export interface ActionHint {
 
 const ACTION_PATTERNS: Array<{ test: RegExp; hint: ActionHint }> = [
 	{
-		test: /\bgit\s+(?:commit|merge|rebase)\b/,
+		// `merge(?!-base)`: a hyphen is a word boundary, so plain `merge` also fired on
+		// every read-only `git merge-base` run (31 of 230 keeper hints since the mark).
+		test: /\bgit\s+(?:commit|merge(?!-base)|rebase)\b/,
 		hint: { label: "git commit/merge", query: "git commit main blocked feature branch rule" },
 	},
 	{

@@ -298,7 +298,11 @@ export default function (pi: ExtensionAPI) {
 	// `deliverAs: "steer"` puts it in front of the model after this call's tools
 	// drain and before the next LLM request, which is the only window where it can
 	// still change what the model does next.
-	let lastWarned = "";
+	// A Set of `session:label` rather than one string: a single slot only suppressed a
+	// repeat when it was the LAST label, so a session alternating commit/tests/psql
+	// still got the same three lines over and over (131 extra hints in 231 across the
+	// keeper corpus). Cleared in close(), which session_start calls.
+	const warned = new Set<string>();
 	pi.on("tool_call", (event: { toolName?: string; input?: unknown }, ctx: unknown) => {
 		const input = (event.input ?? {}) as { command?: unknown; code?: unknown };
 		const command =
@@ -314,10 +318,10 @@ export default function (pi: ExtensionAPI) {
 		// dozens of commits and repeating the same three lines would be noise that
 		// teaches the model to skim past memory.
 		const key = `${remember(ctx).sessionId}:${action.label}`;
-		if (lastWarned === key) return;
+		if (warned.has(key)) return;
 		const conn = connect();
 		if (!conn) return;
-		lastWarned = key;
+		warned.add(key);
 		const run = remember(ctx);
 		try {
 			const scope = projectFor(run.cwd);
@@ -330,7 +334,7 @@ export default function (pi: ExtensionAPI) {
 			);
 		} catch {
 			// A recall hint is an optimisation; never let it fail a tool call.
-			lastWarned = "";
+			warned.delete(key);
 		}
 	});
 
@@ -366,6 +370,7 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	function close(): void {
+		warned.clear();
 		runtime = null;
 		try {
 			handles?.sidecar?.close();

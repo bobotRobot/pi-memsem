@@ -1,6 +1,14 @@
 # Changelog
 
 Pi reads this file to show what changed after a package update. Keep version headings in the form `## [x.y.z]`.
+## [0.6.5]
+
+The recall hook was costing attention it was meant to save, and the measurements say where.
+
+- **`git merge-base` is not a commit.** The `git commit/merge` pattern `\bgit\s+(?:commit|merge|rebase)\b` matched `git merge-base`: a hyphen is a word boundary. In one keeper week, 31 of 230 hints (13.5%) fired on read-only `merge-base`/log chains and injected the commit warning before nothing. `merge(?!-base)` fixes it; a real `git merge --no-ff` still triggers and both cases are locked by `test/recall.test.ts`.
+- **One hint per distinct action per session, not one per last label.** `lastWarned` was a single string, so committing, then running tests, then committing again re-injected the same three lines: 131 of 231 keeper hints since the mark were repeats of a label the session had already received. `warned` is now a `Set` of `session:label`, cleared in `close()` (and `session_start` calls it).
+- **Measured 2026-12-21 on keeper, after the mark**: 437 failures in 58 sessions, median session **0.0%** repeated (12.5% before), **0 known repeats** — the store held nothing about a single repeat, and 98 unknown ones were all tool defects (`edit: retryable — file modified since read` 56, `read: windows expected array, got string` 16). Blocked commits 6/138 (4%) against a 23% baseline; all 6 came from the main checkout, 0 from worktrees. Hints reached the model 230 times; the model followed up with `memory_get` in 3.9% of cases.
+
 ## [0.6.4]
 
 The repeat metric now answers the question it was built for: did the store already know about the mistake that repeated.
